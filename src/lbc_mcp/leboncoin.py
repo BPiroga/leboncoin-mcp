@@ -30,7 +30,14 @@ from typing import Any, TypeVar
 
 import lbc
 from curl_cffi.requests.exceptions import RequestException
-from lbc.exceptions import DatadomeError, InvalidValue, NotFoundError, RequestError
+from lbc.exceptions import (
+    DatadomeError,
+    InvalidValue,
+    LBCError,
+    NotFoundError,
+    ParseError,
+    RequestError,
+)
 
 T = TypeVar("T")
 
@@ -380,6 +387,15 @@ class Leboncoin:
                 raise LeboncoinError(f"Critere refuse par lbc : {exc}") from None
             except RequestError as exc:
                 raise LeboncoinError(f"Leboncoin a refuse la requete : {exc}") from None
+            except ParseError as exc:
+                # L'API a change de forme : lbc ne sait plus lire la reponse.
+                raise LeboncoinError(
+                    "Reponse de Leboncoin illisible par lbc : l'API a probablement "
+                    f"change. Mettre lbc a jour (pip install -U lbc). Detail : {exc}"
+                ) from None
+            except LBCError as exc:
+                # Filet : toute autre erreur lbc presente ou future.
+                raise LeboncoinError(f"Erreur lbc ({type(exc).__name__}) : {exc}") from None
             except RequestException as exc:
                 self._client = None
                 raise LeboncoinError(f"Leboncoin injoignable : {exc}") from None

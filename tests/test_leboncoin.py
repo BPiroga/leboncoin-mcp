@@ -2,7 +2,7 @@ import time
 
 import lbc
 import pytest
-from lbc.exceptions import DatadomeError, NotFoundError
+from lbc.exceptions import DatadomeError, LBCError, NotFoundError, ParseError
 from lbc.utils import build_search_payload_with_args, build_search_payload_with_url
 
 from lbc_mcp.leboncoin import (
@@ -193,6 +193,30 @@ def test_not_found_is_explained():
 
     with pytest.raises(LeboncoinError, match="Introuvable"):
         gateway._call(missing)
+
+
+def test_parse_error_is_explained():
+    """ParseError herite de LBCError, pas de RequestError : sans branche dediee
+    elle traversait _call et remontait en trace brute."""
+    gateway = Leboncoin(min_interval=0)
+    gateway._client = object()
+
+    def unreadable(client):
+        raise ParseError("champ inattendu")
+
+    with pytest.raises(LeboncoinError, match="illisible"):
+        gateway._call(unreadable)
+
+
+def test_any_other_lbc_error_is_caught():
+    gateway = Leboncoin(min_interval=0)
+    gateway._client = object()
+
+    def odd(client):
+        raise LBCError("cas non prevu")
+
+    with pytest.raises(LeboncoinError, match="Erreur lbc"):
+        gateway._call(odd)
 
 
 def test_client_uses_the_fingerprint_datadome_accepts(monkeypatch):
