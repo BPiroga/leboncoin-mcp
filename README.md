@@ -16,9 +16,17 @@ profiles. Documentation below is in French, the language of the site it searches
 
 Leboncoin ne sait pas répondre à ça. Avec ce serveur, Claude si.
 
-![Démonstration : une question, un appel à search_ads, le prix médian et les meilleures affaires](docs/demo.gif)
+**1. Il va chercher les annonces.** Critères en langage courant, pages
+enchaînées, filtres traduits pour l'API.
 
-*Animation d'illustration, chiffres inventés.*
+![Claude appelle search_ads avec les critères, enchaîne trois pages et remonte les annonces](docs/demo-recherche.gif)
+
+**2. Il en tire quelque chose.** Répartition des prix, médiane, et les annonces
+nettement en dessous.
+
+![Claude calcule la répartition des prix, place la médiane et remonte les trois meilleures affaires](docs/demo-analyse.gif)
+
+*Animations d'illustration : chiffres et annonces inventés.*
 
 Serveur [MCP](https://modelcontextprotocol.io) qui permet à Claude de chercher des annonces Leboncoin : recherche multi-critères, pages enchaînées, export CSV/JSON, détail d'une annonce et profil du vendeur.
 
