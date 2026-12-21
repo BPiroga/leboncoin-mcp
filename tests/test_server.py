@@ -186,3 +186,21 @@ async def test_unknown_watch_is_a_clean_error(monkeypatch, tmp_path):
     monkeypatch.setenv("LBC_STATE_DIR", str(tmp_path))
     with pytest.raises(ToolError, match="inconnu"):
         await server.check_watch("jamais-cree")
+
+
+async def test_annotations_match_what_each_tool_really_does():
+    """check_watch ecrit l'etat des suivis : l'annoncer en lecture seule
+    tromperait le client. Les lectures pures, elles, sont idempotentes."""
+    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    assert tools["check_watch"].annotations.read_only_hint is False
+    assert tools["check_watch"].annotations.destructive_hint is False
+    for name in ("get_ad", "get_seller", "list_filters"):
+        assert tools[name].annotations.read_only_hint is True
+        assert tools[name].annotations.idempotent_hint is True
+
+
+async def test_every_parameter_is_described():
+    tools = await server.mcp.list_tools()
+    for tool in tools:
+        for name, prop in tool.input_schema["properties"].items():
+            assert prop.get("description"), f"{tool.name}.{name} sans description"

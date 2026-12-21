@@ -10,6 +10,10 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Chaque lundi : la suite repart de la derniere version de lbc publiee,
+  # pour voir une casse due a lbc avant les utilisateurs.
+  schedule:
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read

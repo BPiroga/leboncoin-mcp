@@ -68,6 +68,13 @@ mcp = MCPServer(name="leboncoin", instructions=INSTRUCTIONS)
 gateway = Leboncoin()
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+# Meme appel, meme resultat : rien n'est ecrit, le cache ne change que la vitesse.
+READ_ONLY_IDEMPOTENT = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=True)
+# check_watch marque les annonces rendues comme vues : deux appels successifs
+# ne rendent pas la meme chose. Il ecrit, sans rien detruire.
+WRITES_LOCAL_STATE = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True
+)
 
 # Les filtres d'une categorie ne bougent pas d'une requete a l'autre.
 _filters_cache: dict[tuple[str, str], dict[str, Any]] = {}
@@ -107,7 +114,13 @@ async def search_ads(
     regions: Annotated[list[RegionName] | None, Field(description="Regions.")] = None,
     price_min: Annotated[int | None, Field(ge=0, description="Prix minimum en euros.")] = None,
     price_max: Annotated[int | None, Field(ge=0, description="Prix maximum en euros.")] = None,
-    sort: Literal["relevance", "newest", "oldest", "price_asc", "price_desc"] = "relevance",
+    sort: Annotated[
+        Literal["relevance", "newest", "oldest", "price_asc", "price_desc"],
+        Field(
+            description="Ordre des resultats : pertinence, plus recentes, plus anciennes, "
+            "prix croissant ou decroissant."
+        ),
+    ] = "relevance",
     seller_type: Annotated[
         Literal["all", "private", "pro"],
         Field(description="Particuliers, professionnels ou les deux."),
@@ -171,7 +184,11 @@ async def search_ads(
     recuperees et, pour chacune : id, titre, prix, date, lieu, categorie, URL
     et attributs utiles (etat, kilometrage, surface...). next_page indique la
     page a demander pour continuer. Pour le detail d'une annonce (description,
-    photos, vendeur), utiliser get_ad.
+    photos, vendeur), utiliser get_ad ; pour les cles de `filters`, appeler
+    d'abord list_filters.
+
+    Ecritures locales, seulement sur demande : export_format ecrit un fichier,
+    watch_as enregistre (ou remplace) une recherche suivie.
     """
     if export_format is None and limit * pages > MAX_INLINE_RESULTS:
         raise ToolError(
@@ -306,17 +323,22 @@ async def _start_watch(
     return {"name": name.strip(), "known_ads": len(watch.seen)}
 
 
-@mcp.tool(title="Filtres avances d'une categorie", annotations=READ_ONLY)
+@mcp.tool(title="Filtres avances d'une categorie", annotations=READ_ONLY_IDEMPOTENT)
 async def list_filters(
-    category: Annotated[str, Field(description="Categorie, comme pour search_ads.")],
+    category: Annotated[CategoryName, Field(description="Categorie, comme pour search_ads.")],
     query: Annotated[
         str | None, Field(description="Mots-cles pour un echantillon plus representatif.")
     ] = None,
 ) -> dict[str, Any]:
-    """Cles utilisables dans `filters` de search_ads pour une categorie,
-    deduites d'un echantillon d'annonces recentes (une requete, mise en cache) :
-    type range (intervalle [min, max], bornes observees) ou enum (codes a
-    passer, avec leur libelle)."""
+    """Cles de filtres avances utilisables dans `filters` de search_ads pour
+    une categorie (kilometrage, annee, surface, carburant...).
+
+    A appeler avant de remplir `filters`, plutot que de deviner les cles. Les
+    cles sont deduites d'un echantillon d'annonces recentes (jusqu'a 3 pages,
+    puis mises en cache pour la session). Chaque cle est de type range
+    (intervalle [min, max], avec les bornes observees) ou enum (codes a
+    passer, avec leur libelle). Une cle absente de l'echantillon peut exister
+    quand meme : `query` rend l'echantillon plus representatif."""
     key = (category.strip().upper(), (query or "").strip().lower())
     if key not in _filters_cache:
         criteria = Criteria(query=query, category=category, sort="newest")
@@ -326,7 +348,7 @@ async def list_filters(
     return {"category": key[0], **_filters_cache[key]}
 
 
-@mcp.tool(title="Verifier une recherche suivie", annotations=READ_ONLY)
+@mcp.tool(title="Verifier une recherche suivie", annotations=WRITES_LOCAL_STATE)
 async def check_watch(
     name: Annotated[
         str | None,
@@ -334,8 +356,14 @@ async def check_watch(
     ] = None,
 ) -> dict[str, Any]:
     """Nouvelles annonces et baisses de prix d'une recherche suivie depuis la
-    derniere verification (suivi cree par search_ads(watch_as=...)). Les
-    annonces rendues sont ensuite considerees comme vues."""
+    derniere verification. Le suivi se cree avec search_ads(watch_as="nom").
+
+    Relance la recherche triee par date (jusqu'a 5 pages, arret des qu'une
+    page ne contient que des annonces deja vues) et rend : new (annonces
+    jamais vues), price_drops (annonces dont le prix a baisse, avec
+    old_price) et checked. Ecrit l'etat local : les annonces rendues sont
+    ensuite considerees comme vues, un second appel ne les rendra plus.
+    Sans nom, liste les suivis existants sans interroger Leboncoin."""
     if not name:
         known = await _run(watches.load)
         return {
@@ -380,7 +408,7 @@ async def check_watch(
     }
 
 
-@mcp.tool(title="Detail d'une annonce Leboncoin", annotations=READ_ONLY)
+@mcp.tool(title="Detail d'une annonce Leboncoin", annotations=READ_ONLY_IDEMPOTENT)
 async def get_ad(
     ad: Annotated[str, Field(description="Identifiant numerique ou URL de l'annonce.")],
 ) -> dict[str, Any]:
@@ -389,7 +417,7 @@ async def get_ad(
     return ad_to_dict(await _run(gateway.get_ad, ad), full=True)
 
 
-@mcp.tool(title="Profil d'un vendeur Leboncoin", annotations=READ_ONLY)
+@mcp.tool(title="Profil d'un vendeur Leboncoin", annotations=READ_ONLY_IDEMPOTENT)
 async def get_seller(
     seller: Annotated[
         str,

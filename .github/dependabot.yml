@@ -1,0 +1,24 @@
+# Propose une PR quand une dependance sort une version que les bornes de
+# pyproject.toml n'acceptent pas encore (par exemple lbc 2.0). Les versions
+# 1.x de lbc, deja acceptees, sont couvertes par la CI du lundi.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    versioning-strategy: widen
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+
+  # Les actions GitHub des workflows (checkout, setup-python...).
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci"
