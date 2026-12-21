@@ -9,7 +9,7 @@ description = "Serveur MCP pour chercher des annonces Leboncoin depuis Claude, v
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
-authors = [{ name = "Bruno Rocha" }]
+authors = [{ name = "BPiroga", email = "BPiroga@users.noreply.github.com" }]
 keywords = ["mcp", "leboncoin", "claude", "lbc", "scraper"]
 classifiers = [
     "License :: OSI Approved :: MIT License",
