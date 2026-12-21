@@ -1,4 +1,13 @@
-# lbc-mcp
+# leboncoin-mcp
+
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
+[![MCP](https://img.shields.io/badge/MCP-server-5A4FCF)](https://modelcontextprotocol.io)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Tests](https://github.com/BPiroga/leboncoin-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/BPiroga/leboncoin-mcp/actions/workflows/tests.yml)
+
+*An MCP server that lets Claude search [Leboncoin](https://www.leboncoin.fr), the French
+classifieds site: multi-criteria search, pagination, CSV/JSON export, ad details and seller
+profiles. Documentation below is in French, the language of the site it searches.*
 
 Serveur [MCP](https://modelcontextprotocol.io) qui permet à Claude de chercher des annonces Leboncoin : recherche multi-critères, pages enchaînées, export CSV/JSON, détail d'une annonce et profil du vendeur.
 
@@ -21,7 +30,8 @@ Quelques demandes qu'on peut faire à Claude une fois le serveur branché :
 
 ## Installation
 
-Il faut Python 3.10 ou plus récent.
+Il faut Python 3.10 ou plus récent. Le dépôt s'appelle `leboncoin-mcp`, le paquet
+Python qu'il installe `lbc-mcp`, et le module `lbc_mcp`.
 
 ```bash
 git clone https://github.com/BPiroga/leboncoin-mcp.git
@@ -90,7 +100,7 @@ Pour de gros volumes :
 - **Départements.** Les listes de lbc couvrent la métropole hors Corse ; pour la Corse et l'outre-mer, il faut passer par les régions.
 - **Export CSV.** Séparateur point-virgule, UTF-8 avec BOM et virgule décimale : le fichier s'ouvre directement dans Excel en français, accents et nombres compris.
 - **Taille de page.** 35 annonces au maximum, la valeur par défaut de lbc. Demander plus n'apporte rien et fait perdre des annonces : lbc calcule l'offset de la page suivante avec `limit × (page − 1)`, donc un `limit` supérieur à la taille de page réelle saute en silence les annonces intermédiaires. Si le site renvoie moins que demandé sans être à la dernière page, le serveur le signale dans `notes`.
-- **Tri par prix.** Dans lbc 1.1.6, `Sort.CHEAPEST` et `Sort.EXPENSIVE` sont inversés. Le serveur choisit le tri d'après sa valeur réelle (`price`/`asc` ou `desc`), ce qui restera juste quand lbc sera corrigé.
+- **Tri par prix.** `Sort.CHEAPEST` et `Sort.EXPENSIVE` étaient inversés dans lbc 1.1.6 ; c'est corrigé depuis. Le serveur choisit le tri d'après sa valeur réelle (`price`/`asc` ou `desc`) et non d'après le nom du membre, ce qui le rend juste avec les deux versions.
 - **URL de recherche.** Le serveur décode l'URL et remet ses paramètres dans un ordre que lbc accepte, avant de la lui passer. Le paramètre `page` de l'URL est respecté.
 
 ## Développement

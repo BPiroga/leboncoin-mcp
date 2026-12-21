@@ -1,0 +1,41 @@
+name: Tests
+
+# La suite n'interroge ni Leboncoin ni geo.api.gouv.fr : tout le reseau est
+# simule. Elle peut donc tourner sur chaque push sans risquer de blocage
+# Datadome ni de dependre de la disponibilite du site.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Installer Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Installer le paquet et ses dependances de test
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+
+      - name: Afficher la version de lbc utilisee
+        run: python -c "import lbc, importlib.metadata as m; print('lbc', m.version('lbc'))"
+
+      - name: Lancer les tests
+        run: python -m pytest
