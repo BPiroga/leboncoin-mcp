@@ -41,6 +41,8 @@ Tout l'accès à Leboncoin repose sur [lbc](https://github.com/etienne-hd/lbc) d
 |---|---|
 | `search_ads` | Recherche par mots-clés, catégorie, ville + rayon, départements, régions, prix, type de vendeur, livraison, filtres avancés (surface, kilométrage, année…), ou directement à partir d'une URL de recherche leboncoin.fr. Récupère jusqu'à 50 pages d'un coup et peut tout écrire dans un fichier CSV ou JSON. |
 | `get_ad` | Détail complet d'une annonce (description, photos, attributs, favoris) à partir de son identifiant ou de son URL. |
+| `list_filters` | Clés de filtres avancés d'une catégorie (surface, kilométrage, année…), déduites d'un échantillon d'annonces : à interroger avant de remplir `filters`. |
+| `check_watch` | Nouvelles annonces et baisses de prix d'une recherche suivie, créée avec `search_ads(watch_as="nom")`. |
 | `get_seller` | Profil d'un vendeur : note, nombre d'avis, ancienneté, taux de réponse et, pour un professionnel, sa boutique (SIRET, adresse, site). |
 
 Quelques demandes qu'on peut faire à Claude une fois le serveur branché :
@@ -48,6 +50,7 @@ Quelques demandes qu'on peut faire à Claude une fois le serveur branché :
 - « Trouve des Nintendo Switch OLED à moins de 200 € autour de Lyon, particuliers seulement, les plus récentes d'abord. »
 - « Exporte en CSV toutes les annonces de Clio 4 diesel de moins de 100 000 km en Gironde et donne-moi le prix médian. »
 - « Voici une recherche que j'ai faite sur le site : https://www.leboncoin.fr/recherche?… Récupère les 5 premières pages et repère les meilleures affaires. »
+- « Surveille les Switch OLED sous 200 € autour de Lyon, je te redemanderai demain. »
 - « Le vendeur de cette annonce est-il fiable ? https://www.leboncoin.fr/ad/… »
 
 ## Installation
@@ -121,6 +124,33 @@ vous pouvez :
 - parcourir les outils exposés et consulter leur score de qualité ;
 - tester le serveur en ligne avec l'[inspecteur MCP](https://glama.ai/mcp/inspector).
 
+### Avec Docker
+
+```bash
+docker build -t leboncoin-mcp .
+```
+
+Puis, dans la configuration du client, en remplaçant les deux chemins par les
+vôtres :
+
+```json
+{
+  "mcpServers": {
+    "leboncoin": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm",
+               "-v", "/chemin/vers/exports:/data",
+               "-v", "leboncoin-state:/state",
+               "leboncoin-mcp"]
+    }
+  }
+}
+```
+
+Le serveur tourne sous un utilisateur non privilégié. `/data` reçoit les exports
+CSV/JSON, `/state` les recherches suivies — un volume nommé, pour qu'elles
+survivent au redémarrage du conteneur.
+
 ## Réglages
 
 Tous facultatifs, à passer en variables d'environnement (clé `"env"` dans la configuration de Claude Desktop).
@@ -130,6 +160,7 @@ Tous facultatifs, à passer en variables d'environnement (clé `"env"` dans la c
 | `LBC_MIN_INTERVAL` | `2` | Secondes minimales entre deux requêtes à Leboncoin. |
 | `LBC_PROXY` | aucun | Proxy à utiliser, forme `http://utilisateur:motdepasse@hote:port`. |
 | `LBC_IMPERSONATE` | `chrome_android` | Navigateur dont lbc imite l'empreinte TLS (voir ci-dessous). |
+| `LBC_STATE_DIR` | `~/.local/share/leboncoin-mcp` | Dossier des recherches suivies. |
 | `LBC_EXPORT_DIR` | `Téléchargements\leboncoin` | Dossier des exports CSV/JSON. |
 
 ## Gros volumes et blocages
@@ -169,3 +200,6 @@ Projet personnel, sans lien avec Leboncoin. Il interroge une API non documentée
 ## Licence
 
 MIT. lbc est également sous licence MIT.
+
+`list_filters`, les recherches suivies et le Dockerfile sont adaptés de
+[khara-tools/leboncoin-mcp](https://github.com/khara-tools/leboncoin-mcp), sous licence MIT.

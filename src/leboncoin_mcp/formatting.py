@@ -13,6 +13,7 @@ import json
 import os
 import re
 import statistics
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -115,6 +116,64 @@ def price_stats(ads: list[lbc.Ad]) -> dict[str, Any] | None:
         "mean": round(statistics.fmean(prices), 2),
         "max": prices[-1],
     }
+
+
+def _as_number(text: Any) -> float | None:
+    try:
+        return float(str(text).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+def _looks_like_quantity(code: str, label: str | None) -> bool:
+    """ "45000" / "45 000 km" est une quantite ; "1" / "Maison" un code d'enumeration."""
+    if _as_number(code) is None:
+        return False
+    digits = re.sub(r"\D", "", label or code)
+    return digits.startswith(re.sub(r"\D", "", code))
+
+
+def discover_filters(ads: list[lbc.Ad], max_values: int = 12) -> dict[str, Any]:
+    """Cles de filtre avance d'une categorie, deduites des attributs d'annonces.
+
+    Les attributs d'une annonce portent les memes cles que les filtres de
+    recherche. Une cle dont les valeurs sont des quantites ("45000", "45 000 km")
+    se filtre par intervalle ; une cle a codes ("1" = "Maison") par enumeration,
+    avec les codes observes et leur libelle.
+    """
+    seen: dict[str, dict[str, Any]] = {}
+    for ad in ads:
+        for key, attribute in (ad.attributes or {}).items():
+            if not key or _is_noise(key):
+                continue
+            entry = seen.setdefault(
+                key,
+                {"label": attribute.key_label, "ads": 0, "quantities": 0, "codes": Counter()},
+            )
+            entry["ads"] += 1
+            codes, labels = attribute.values or [], attribute.values_label or []
+            if not codes or len(codes) != len(labels):
+                # Listes absentes ou desalignees : seule la paire principale est sure.
+                codes = [attribute.value] if attribute.value else []
+                labels = [attribute.value_label]
+            for code, label in zip(codes, labels, strict=False):
+                entry["codes"][(code, label)] += 1
+                entry["quantities"] += _looks_like_quantity(code, label)
+
+    filters: dict[str, Any] = {}
+    for key, entry in sorted(seen.items(), key=lambda item: -item[1]["ads"]):
+        total = sum(entry["codes"].values())
+        info: dict[str, Any] = {"label": entry["label"]} if entry["label"] else {}
+        if total and entry["quantities"] * 2 > total:
+            numbers = [_as_number(code) for code, _ in entry["codes"]]
+            numbers = [n for n in numbers if n is not None]
+            info |= {"type": "range", "min": min(numbers), "max": max(numbers)}
+        else:
+            values = {code: label for (code, label), _ in entry["codes"].most_common(max_values)}
+            info |= {"type": "enum", "values": values}
+        info["seen_in"] = entry["ads"]
+        filters[key] = info
+    return {"sample_size": len(ads), "filters": filters}
 
 
 def seller_to_dict(user: lbc.User) -> dict[str, Any]:

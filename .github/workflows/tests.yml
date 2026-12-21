@@ -39,3 +39,25 @@ jobs:
 
       - name: Lancer les tests
         run: python -m pytest
+
+  docker:
+    # Construit l'image jusqu'a l'etape test : elle echoue si les tests echouent.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - name: Construire l'image et lancer ses tests
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: test
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Construire l'image finale
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          push: false
+          cache-from: type=gha

@@ -33,7 +33,7 @@ def fake_page(ids, max_pages=10):
 
 async def test_tools_are_listed_with_lbc_choices():
     tools = {tool.name: tool for tool in await server.mcp.list_tools()}
-    assert set(tools) == {"search_ads", "get_ad", "get_seller"}
+    assert set(tools) == {"search_ads", "get_ad", "get_seller", "list_filters", "check_watch"}
     schema = tools["search_ads"].input_schema
     assert "ELECTRONIQUE_CONSOLES" in str(schema["properties"]["category"])
     assert "ctx" not in schema["properties"]
@@ -119,3 +119,70 @@ async def test_export_returns_file_and_sample(monkeypatch, tmp_path):
     assert len(result["sample"]) == 5
     assert "ads" not in result
     assert result["export_file"].startswith(str(tmp_path))
+
+
+async def test_list_filters_reports_range_and_enum_keys(monkeypatch):
+    monkeypatch.setattr(
+        server.gateway, "search_page", lambda prepared, limit, page: fake_page([1, 2], max_pages=1)
+    )
+    result = await server.list_filters("ELECTRONIQUE_CONSOLES")
+
+    assert result["category"] == "ELECTRONIQUE_CONSOLES"
+    assert result["filters"]["condition"]["type"] == "enum"
+    assert "profile_picture_url" not in result["filters"]
+
+
+async def test_list_filters_is_cached(monkeypatch):
+    server._filters_cache.clear()
+    calls = []
+
+    def search_page(prepared, limit, page):
+        calls.append(page)
+        return fake_page([1], max_pages=1)
+
+    monkeypatch.setattr(server.gateway, "search_page", search_page)
+    await server.list_filters("ELECTRONIQUE_CONSOLES")
+    avant = len(calls)
+    await server.list_filters("electronique_consoles")   # meme cle, casse differente
+    assert len(calls) == avant
+
+
+async def test_watch_is_created_then_reports_only_new_ads(monkeypatch, tmp_path):
+    monkeypatch.setenv("LBC_STATE_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        server.gateway, "search_page", lambda prepared, limit, page: fake_page([1, 2], max_pages=1)
+    )
+    created = await server.search_ads(
+        FakeContext(), query="switch", sort="newest", watch_as="switch"
+    )
+    assert created["watch"]["known_ads"] == 2
+
+    # Rien de neuf : les deux annonces sont deja connues.
+    assert (await server.check_watch("switch"))["new_count"] == 0
+
+    # Une troisieme annonce, publiee plus tard, doit remonter.
+    recente = lbc.Search._build(
+        {"max_pages": 1, "ads": [make_raw_ad(ad_id=3, first_publication_date="2026-09-05 10:00:00")]},
+        client=None,
+    )
+    monkeypatch.setattr(server.gateway, "search_page", lambda prepared, limit, page: recente)
+    checked = await server.check_watch("switch")
+    assert checked["new_count"] == 1
+    assert checked["new"][0]["id"] == 3
+
+
+async def test_check_watch_without_a_name_lists_the_watches(monkeypatch, tmp_path):
+    monkeypatch.setenv("LBC_STATE_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        server.gateway, "search_page", lambda prepared, limit, page: fake_page([1], max_pages=1)
+    )
+    await server.search_ads(FakeContext(), query="velo", sort="newest", watch_as="velo")
+
+    listed = await server.check_watch()
+    assert [w["name"] for w in listed["watches"]] == ["velo"]
+
+
+async def test_unknown_watch_is_a_clean_error(monkeypatch, tmp_path):
+    monkeypatch.setenv("LBC_STATE_DIR", str(tmp_path))
+    with pytest.raises(ToolError, match="inconnu"):
+        await server.check_watch("jamais-cree")

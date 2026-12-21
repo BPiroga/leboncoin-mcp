@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 from collections.abc import Callable
 from typing import Annotated, Any, Literal, TypeVar
 
@@ -12,7 +14,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from .formatting import ad_to_dict, price_stats, seller_to_dict, write_export
+from . import watches
+from .formatting import (
+    ad_to_dict,
+    discover_filters,
+    price_stats,
+    seller_to_dict,
+    write_export,
+)
 from .leboncoin import Criteria, Leboncoin, LeboncoinError, prepare_search
 
 T = TypeVar("T")
@@ -33,11 +42,19 @@ MAX_INLINE_RESULTS = 300
 # l'execution est signale dans `notes` (voir plus bas).
 MAX_PAGE_SIZE = 35
 
+# check_watch ne remonte pas indefiniment : au-dela, c'est une recherche
+# a refaire, pas une veille.
+WATCH_MAX_PAGES = 5
+
 INSTRUCTIONS = """\
 Recherche d'annonces Leboncoin (France), via la bibliotheque Python lbc.
 
 - search_ads cherche des annonces ; get_ad donne le detail d'une annonce ;
   get_seller le profil et la note d'un vendeur.
+- list_filters donne les cles de filtres avances d'une categorie (surface,
+  kilometrage, annee...) : les interroger avant de remplir `filters`.
+- search_ads(watch_as="nom") memorise une recherche ; check_watch("nom") rend
+  ensuite les annonces parues depuis et les baisses de prix.
 - Pour un filtre que search_ads n'expose pas directement, le plus sur est de
   demander a l'utilisateur l'URL d'une recherche faite sur leboncoin.fr et de
   la passer dans `url` : elle est reproduite a l'identique.
@@ -51,6 +68,9 @@ mcp = MCPServer(name="leboncoin", instructions=INSTRUCTIONS)
 gateway = Leboncoin()
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+
+# Les filtres d'une categorie ne bougent pas d'une requete a l'autre.
+_filters_cache: dict[tuple[str, str], dict[str, Any]] = {}
 
 
 async def _run(function: Callable[..., T], *args: Any) -> T:
@@ -137,6 +157,13 @@ async def search_ads(
             f"au-dela de {MAX_INLINE_RESULTS} annonces."
         ),
     ] = None,
+    watch_as: Annotated[
+        str | None,
+        Field(
+            description="Suivre cette recherche sous ce nom : check_watch rendra ensuite "
+            "les annonces parues depuis et les baisses de prix."
+        ),
+    ] = None,
 ) -> dict[str, Any]:
     """Recherche des annonces sur Leboncoin.
 
@@ -219,6 +246,10 @@ async def search_ads(
     if notes:
         response["notes"] = notes
 
+    if watch_as:
+        response["watch"] = await _start_watch(watch_as, criteria, ads, notes)
+        response["notes"] = notes
+
     if export_format:
         label = query or (category if category != "TOUTES_CATEGORIES" else "recherche")
         path = await anyio.to_thread.run_sync(write_export, ads, export_format, label)
@@ -227,6 +258,126 @@ async def search_ads(
     else:
         response["ads"] = [ad_to_dict(ad) for ad in ads]
     return response
+
+
+async def _fetch_pages(
+    prepared: Any,
+    limit: int,
+    pages: int,
+    keep_going: Callable[[list[lbc.Ad]], bool] | None = None,
+) -> list[lbc.Ad]:
+    """Enchaine des pages et rend les annonces, sans doublon.
+
+    `keep_going` decide, au vu d'une page, s'il faut en demander une autre :
+    pour une veille, des qu'une page contient une annonce deja connue, les
+    suivantes le sont aussi.
+    """
+    ads: list[lbc.Ad] = []
+    seen: set[int] = set()
+    for current in range(1, pages + 1):
+        result = await _run(gateway.search_page, prepared, limit, current)
+        page_ads = [ad for ad in result.ads if ad.id not in seen]
+        seen.update(ad.id for ad in page_ads)
+        ads += page_ads
+        last = not result.ads or (result.max_pages and current >= result.max_pages)
+        if last or (keep_going is not None and not keep_going(result.ads)):
+            break
+    return ads
+
+
+async def _start_watch(
+    name: str, criteria: Criteria, ads: list[lbc.Ad], notes: list[str]
+) -> dict[str, Any]:
+    """Cree un suivi dont les annonces actuelles sont deja vues.
+
+    Si la recherche n'etait pas triee par date, une page des plus recentes est
+    ajoutee a la base : sinon des annonces deja en ligne passeraient pour
+    nouvelles a la premiere verification.
+    """
+    baseline = list(ads)
+    if not criteria.url and criteria.sort != "newest":
+        newest = dataclasses.replace(criteria, sort="newest")
+        try:
+            prepared = await _run(prepare_search, newest)
+            baseline += await _fetch_pages(prepared, MAX_PAGE_SIZE, 1)
+        except ToolError as exc:
+            notes.append(f"Suivi cree sans les annonces les plus recentes : {exc}")
+    watch = await _run(watches.create, name, criteria, baseline)
+    return {"name": name.strip(), "known_ads": len(watch.seen)}
+
+
+@mcp.tool(title="Filtres avances d'une categorie", annotations=READ_ONLY)
+async def list_filters(
+    category: Annotated[str, Field(description="Categorie, comme pour search_ads.")],
+    query: Annotated[
+        str | None, Field(description="Mots-cles pour un echantillon plus representatif.")
+    ] = None,
+) -> dict[str, Any]:
+    """Cles utilisables dans `filters` de search_ads pour une categorie,
+    deduites d'un echantillon d'annonces recentes (une requete, mise en cache) :
+    type range (intervalle [min, max], bornes observees) ou enum (codes a
+    passer, avec leur libelle)."""
+    key = (category.strip().upper(), (query or "").strip().lower())
+    if key not in _filters_cache:
+        criteria = Criteria(query=query, category=category, sort="newest")
+        prepared = await _run(prepare_search, criteria)
+        ads = await _fetch_pages(prepared, MAX_PAGE_SIZE, 3)
+        _filters_cache[key] = discover_filters(ads)
+    return {"category": key[0], **_filters_cache[key]}
+
+
+@mcp.tool(title="Verifier une recherche suivie", annotations=READ_ONLY)
+async def check_watch(
+    name: Annotated[
+        str | None,
+        Field(description="Nom du suivi. Sans nom : liste des suivis existants."),
+    ] = None,
+) -> dict[str, Any]:
+    """Nouvelles annonces et baisses de prix d'une recherche suivie depuis la
+    derniere verification (suivi cree par search_ads(watch_as=...)). Les
+    annonces rendues sont ensuite considerees comme vues."""
+    if not name:
+        known = await _run(watches.load)
+        return {
+            "watches": [
+                {
+                    "name": watch_name,
+                    "query": w.criteria.query or w.criteria.url or w.criteria.category,
+                    "created": w.created,
+                    "last_check": w.last_check,
+                    "known_ads": len(w.seen),
+                }
+                for watch_name, w in known.items()
+            ]
+        }
+
+    watch = await _run(watches.get, name)
+    criteria = watch.criteria
+    if not criteria.url:
+        criteria = dataclasses.replace(criteria, sort="newest")
+    prepared = await _run(prepare_search, criteria)
+    # Les pages vont des plus recentes aux plus anciennes : des qu'une page
+    # contient une annonce deja connue, les suivantes le sont aussi.
+    ads = await _fetch_pages(
+        prepared,
+        MAX_PAGE_SIZE,
+        WATCH_MAX_PAGES,
+        keep_going=lambda page_ads: all(watch.is_new(ad) for ad in page_ads),
+    )
+    new = [ad for ad in ads if watch.is_new(ad)]
+    drops = watch.remember(ads)
+    watch.last_check = watches.now()
+    await _run(watches.update, name, watch)
+
+    return {
+        "name": name,
+        "checked": len(ads),
+        "new_count": len(new),
+        "new": [ad_to_dict(ad) for ad in new],
+        "price_drops": [
+            {"old_price": drop["old_price"], **ad_to_dict(drop["ad"])} for drop in drops
+        ],
+    }
 
 
 @mcp.tool(title="Detail d'une annonce Leboncoin", annotations=READ_ONLY)
