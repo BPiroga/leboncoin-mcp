@@ -6,6 +6,7 @@
 [![MCP](https://img.shields.io/badge/MCP-server-5A4FCF)](https://modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Tests](https://github.com/BPiroga/leboncoin-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/BPiroga/leboncoin-mcp/actions/workflows/tests.yml)
+[![Qualité sur Glama](https://glama.ai/mcp/servers/BPiroga/leboncoin-mcp/badges/score.svg)](https://glama.ai/mcp/servers/BPiroga/leboncoin-mcp)
 
 *An MCP server that lets Claude search [Leboncoin](https://www.leboncoin.fr), the French
 classifieds site: multi-criteria search, pagination, CSV/JSON export, ad details and seller
@@ -110,6 +111,15 @@ python -m venv .venv
 ```
 
 Pointez alors votre client sur `.venv/bin/python -m leboncoin_mcp`.
+
+## L'essayer avant de l'installer
+
+Le serveur est référencé sur [Glama](https://glama.ai/mcp/servers/BPiroga/leboncoin-mcp),
+qui en analyse la qualité et permet de l'essayer sans rien installer. Depuis cette fiche
+vous pouvez :
+
+- parcourir les outils exposés et consulter leur score de qualité ;
+- tester le serveur en ligne avec l'[inspecteur MCP](https://glama.ai/mcp/inspector).
 
 ## Réglages
 
