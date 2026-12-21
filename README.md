@@ -9,6 +9,17 @@
 classifieds site: multi-criteria search, pagination, CSV/JSON export, ad details and seller
 profiles. Documentation below is in French, the language of the site it searches.*
 
+**Leboncoin vous montre 400 annonces. Claude vous dit laquelle prendre.**
+
+> « Clio 4 diesel sous 100 000 km en Gironde : donne-moi le prix médian et les
+> trois annonces nettement en dessous. »
+
+Leboncoin ne sait pas répondre à ça. Avec ce serveur, Claude si.
+
+![Démonstration : une question, un appel à search_ads, le prix médian et les meilleures affaires](docs/demo.gif)
+
+*Animation d'illustration, chiffres inventés.*
+
 Serveur [MCP](https://modelcontextprotocol.io) qui permet à Claude de chercher des annonces Leboncoin : recherche multi-critères, pages enchaînées, export CSV/JSON, détail d'une annonce et profil du vendeur.
 
 Tout l'accès à Leboncoin repose sur [lbc](https://github.com/etienne-hd/lbc) d'etienne-hd, qui interroge l'API mobile du site. Ce serveur se contente d'exposer lbc à Claude, en y ajoutant ce qui manque pour un usage conversationnel : localisation par nom de ville, filtres tolérants, pagination, espacement des requêtes, export.
@@ -30,46 +41,66 @@ Quelques demandes qu'on peut faire à Claude une fois le serveur branché :
 
 ## Installation
 
-Il faut Python 3.10 ou plus récent. Le dépôt s'appelle `leboncoin-mcp`, le paquet
-Python qu'il installe `lbc-mcp`, et le module `lbc_mcp`.
+**Rien à cloner, rien à compiler, aucun chemin à retrouver.** Il faut seulement
+[uv](https://docs.astral.sh/uv/) (`pip install uv`), qui se charge de Python et
+des dépendances.
 
-```bash
-git clone https://github.com/BPiroga/leboncoin-mcp.git
-cd leboncoin-mcp
-python -m venv .venv
-.venv\Scripts\python -m pip install -e .
-```
+### Claude Desktop
 
-(Sous macOS ou Linux, remplacer `.venv\Scripts\python` par `.venv/bin/python`.)
-
-### Brancher le serveur sur Claude Desktop
-
-Ouvrir `%APPDATA%\Claude\claude_desktop_config.json` (menu Paramètres → Développeur → Modifier la configuration) et ajouter le serveur, avec le chemin réel du dossier :
+Menu Paramètres → Développeur → Modifier la configuration, puis coller ce bloc
+dans `claude_desktop_config.json` et redémarrer Claude :
 
 ```json
 {
   "mcpServers": {
     "leboncoin": {
-      "command": "C:\\Users\\<vous>\\leboncoin-mcp\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "lbc_mcp"]
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/BPiroga/leboncoin-mcp", "lbc-mcp"]
     }
   }
 }
 ```
 
-Puis redémarrer Claude Desktop.
+Rien à adapter : ce bloc fonctionne tel quel sous Windows, macOS et Linux.
 
-### Brancher le serveur sur Claude Code
+### Claude Code
 
-```bash
-claude mcp add leboncoin -- C:\Users\<vous>\leboncoin-mcp\.venv\Scripts\python.exe -m lbc_mcp
-```
-
-### Sans cloner le dépôt, avec uv
+Une seule commande :
 
 ```bash
-uvx --from git+https://github.com/BPiroga/leboncoin-mcp lbc-mcp
+claude mcp add leboncoin -- uvx --from git+https://github.com/BPiroga/leboncoin-mcp lbc-mcp
 ```
+
+### Cursor
+
+[![Ajouter à Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=leboncoin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL0JQaXJvZ2EvbGVib25jb2luLW1jcCIsImxiYy1tY3AiXX0=)
+
+### Les autres clients
+
+VS Code, Windsurf, Cline, Zed et les autres lisent le même format que Claude
+Desktop : le bloc `mcpServers` ci-dessus convient, seul l'emplacement du fichier
+de configuration change. Reportez-vous à la documentation de votre client.
+
+> À noter : un serveur MCP ne s'installe pas en collant un message dans la
+> conversation. Il faut passer par le fichier de configuration du client, ou par
+> sa commande d'ajout. Les trois blocs ci-dessus sont les versions les plus
+> courtes qui existent.
+
+### Pour développer sur le serveur
+
+Là seulement le clonage est utile. Il faut Python 3.10 ou plus récent. Le dépôt
+s'appelle `leboncoin-mcp`, le paquet Python qu'il installe `lbc-mcp`, et le
+module `lbc_mcp`.
+
+```bash
+git clone https://github.com/BPiroga/leboncoin-mcp.git
+cd leboncoin-mcp
+python -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"    # .venv\Scripts\python sous Windows
+.venv/bin/python -m pytest
+```
+
+Pointez alors votre client sur `.venv/bin/python -m lbc_mcp`.
 
 ## Réglages
 
@@ -105,12 +136,12 @@ Pour de gros volumes :
 
 ## Développement
 
-```bash
-.venv\Scripts\python -m pip install -e ".[dev]"
-.venv\Scripts\python -m pytest
-```
+L'installation pour développer est décrite plus haut. Les tests n'interrogent ni
+Leboncoin ni `geo.api.gouv.fr` : tout le réseau est simulé, et ils tournent en
+intégration continue sur Python 3.10 à 3.13.
 
-Les tests n'interrogent pas Leboncoin. Pour un essai réel de bout en bout (quelques requêtes, espacées) : `.venv\Scripts\python scripts\smoke_test.py`.
+Pour un essai réel de bout en bout (quelques requêtes, espacées) :
+`.venv/bin/python scripts/smoke_test.py`.
 
 ## Avertissement
 
