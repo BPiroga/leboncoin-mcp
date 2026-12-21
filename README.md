@@ -24,8 +24,8 @@ Quelques demandes qu'on peut faire à Claude une fois le serveur branché :
 Il faut Python 3.10 ou plus récent.
 
 ```bash
-git clone https://github.com/BPiroga/lbc-mcp.git
-cd lbc-mcp
+git clone https://github.com/BPiroga/leboncoin-mcp.git
+cd leboncoin-mcp
 python -m venv .venv
 .venv\Scripts\python -m pip install -e .
 ```
@@ -40,7 +40,7 @@ Ouvrir `%APPDATA%\Claude\claude_desktop_config.json` (menu Paramètres → Déve
 {
   "mcpServers": {
     "leboncoin": {
-      "command": "C:\\Users\\<vous>\\lbc-mcp\\.venv\\Scripts\\python.exe",
+      "command": "C:\\Users\\<vous>\\leboncoin-mcp\\.venv\\Scripts\\python.exe",
       "args": ["-m", "lbc_mcp"]
     }
   }
@@ -52,13 +52,13 @@ Puis redémarrer Claude Desktop.
 ### Brancher le serveur sur Claude Code
 
 ```bash
-claude mcp add leboncoin -- C:\Users\<vous>\lbc-mcp\.venv\Scripts\python.exe -m lbc_mcp
+claude mcp add leboncoin -- C:\Users\<vous>\leboncoin-mcp\.venv\Scripts\python.exe -m lbc_mcp
 ```
 
 ### Sans cloner le dépôt, avec uv
 
 ```bash
-uvx --from git+https://github.com/BPiroga/lbc-mcp lbc-mcp
+uvx --from git+https://github.com/BPiroga/leboncoin-mcp lbc-mcp
 ```
 
 ## Réglages
