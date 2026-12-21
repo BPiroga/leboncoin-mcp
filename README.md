@@ -80,7 +80,7 @@ Le débit toléré, lui, n'est pas connu. Par prudence, le serveur espace ses re
 
 Pour de gros volumes :
 
-- demander un export (`export_format`) plutôt que d'afficher les annonces dans la conversation : 100 annonces par page, jusqu'à la limite de pagination du site (environ 3 500 annonces par recherche) ;
+- demander un export (`export_format`) plutôt que d'afficher les annonces dans la conversation : 35 annonces par page, jusqu'à la limite de pagination du site (environ 3 500 annonces par recherche) ;
 - augmenter `LBC_MIN_INTERVAL` si les blocages se répètent ;
 - passer par un proxy résidentiel situé en France (`LBC_PROXY`), comme le recommande lbc.
 
@@ -89,6 +89,7 @@ Pour de gros volumes :
 - **Villes.** lbc attend des coordonnées GPS. Le serveur les obtient auprès de l'API publique [geo.api.gouv.fr](https://geo.api.gouv.fr) : on peut donner un nom de commune, un code postal, ou `Saint-Denis (974)` pour lever une homonymie.
 - **Départements.** Les listes de lbc couvrent la métropole hors Corse ; pour la Corse et l'outre-mer, il faut passer par les régions.
 - **Export CSV.** Séparateur point-virgule, UTF-8 avec BOM et virgule décimale : le fichier s'ouvre directement dans Excel en français, accents et nombres compris.
+- **Taille de page.** 35 annonces au maximum, la valeur par défaut de lbc. Demander plus n'apporte rien et fait perdre des annonces : lbc calcule l'offset de la page suivante avec `limit × (page − 1)`, donc un `limit` supérieur à la taille de page réelle saute en silence les annonces intermédiaires. Si le site renvoie moins que demandé sans être à la dernière page, le serveur le signale dans `notes`.
 - **Tri par prix.** Dans lbc 1.1.6, `Sort.CHEAPEST` et `Sort.EXPENSIVE` sont inversés. Le serveur choisit le tri d'après sa valeur réelle (`price`/`asc` ou `desc`), ce qui restera juste quand lbc sera corrigé.
 - **URL de recherche.** Le serveur décode l'URL et remet ses paramètres dans un ordre que lbc accepte, avant de la lui passer. Le paramètre `page` de l'URL est respecté.
 

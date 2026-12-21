@@ -25,6 +25,14 @@ RegionName = Literal[tuple(region.name for region in lbc.Region)]  # type: ignor
 # Au-dela, la reponse ne tient plus confortablement dans le contexte de Claude.
 MAX_INLINE_RESULTS = 300
 
+# Taille de page de l'API Leboncoin, et valeur par defaut de lbc. Demander plus
+# n'est pas neutre : lbc calcule l'offset de la page suivante avec
+# offset = limit * (page - 1). Si l'API plafonne la page en dessous de `limit`,
+# les annonces entre les deux sont sautees en silence a chaque page. Mieux vaut
+# donc ne jamais depasser la taille de page reelle ; un ecart constate a
+# l'execution est signale dans `notes` (voir plus bas).
+MAX_PAGE_SIZE = 35
+
 INSTRUCTIONS = """\
 Recherche d'annonces Leboncoin (France), via la bibliotheque Python lbc.
 
@@ -108,7 +116,14 @@ async def search_ads(
             "tous les autres criteres (seuls limit, page, pages et export_format comptent)."
         ),
     ] = None,
-    limit: Annotated[int, Field(ge=1, le=100, description="Annonces par page.")] = 35,
+    limit: Annotated[
+        int,
+        Field(
+            ge=1,
+            le=MAX_PAGE_SIZE,
+            description=f"Annonces par page ({MAX_PAGE_SIZE} au maximum).",
+        ),
+    ] = MAX_PAGE_SIZE,
     page: Annotated[int, Field(ge=1, description="Premiere page a recuperer.")] = 1,
     pages: Annotated[
         int,
@@ -171,6 +186,14 @@ async def search_ads(
             notes.append(f"Arret a la page {current} : {exc}")
             break
         first_result = first_result or result
+        # Confirme (ou infirme) la taille de page reelle des le premier appel.
+        if len(result.ads) < limit and not (result.max_pages and current >= result.max_pages):
+            note = (
+                f"Leboncoin a renvoye {len(result.ads)} annonces pour limit={limit} : "
+                f"la taille de page reelle est plus petite que {limit}."
+            )
+            if note not in notes:
+                notes.append(note)
         # Les annonces glissent d'une page a l'autre quand de nouvelles arrivent.
         for ad in result.ads:
             if ad.id not in seen:

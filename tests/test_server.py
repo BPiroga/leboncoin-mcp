@@ -83,18 +83,39 @@ async def test_search_fails_cleanly_when_first_page_is_blocked(monkeypatch):
 
 async def test_large_inline_request_is_redirected_to_export():
     with pytest.raises(ToolError, match="export_format"):
-        await server.search_ads(FakeContext(), query="switch", limit=100, pages=4)
+        await server.search_ads(FakeContext(), query="switch", limit=35, pages=10)
+
+
+async def test_page_size_is_capped_at_the_real_one():
+    """lbc calcule offset = limit * (page - 1) : un limit superieur a la taille
+    de page reelle fait sauter des annonces d'une page a l'autre."""
+    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    limit = tools["search_ads"].input_schema["properties"]["limit"]
+    assert limit["maximum"] == server.MAX_PAGE_SIZE == 35
+
+
+async def test_short_page_is_reported(monkeypatch):
+    """Si l'API renvoie moins que demande sans etre a la derniere page, la
+    taille de page reelle est plus petite : on le dit au lieu de le taire."""
+    monkeypatch.setattr(
+        server.gateway,
+        "search_page",
+        lambda prepared, limit, page: fake_page(range(page * 100, page * 100 + 20), max_pages=10),
+    )
+    result = await server.search_ads(FakeContext(), query="switch", limit=35, pages=2)
+
+    assert any("taille de page reelle" in note for note in result["notes"])
 
 
 async def test_export_returns_file_and_sample(monkeypatch, tmp_path):
     monkeypatch.setenv("LBC_EXPORT_DIR", str(tmp_path))
     monkeypatch.setattr(
-        server.gateway, "search_page", lambda prepared, limit, page: fake_page(range(page * 100, page * 100 + 100))
+        server.gateway, "search_page", lambda prepared, limit, page: fake_page(range(page * 100, page * 100 + limit))
     )
     result = await server.search_ads(
-        FakeContext(), query="switch", limit=100, pages=4, export_format="csv"
+        FakeContext(), query="switch", limit=35, pages=10, export_format="csv"
     )
-    assert result["returned"] == 400
+    assert result["returned"] == 350
     assert len(result["sample"]) == 5
     assert "ads" not in result
     assert result["export_file"].startswith(str(tmp_path))
