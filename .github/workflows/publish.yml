@@ -67,3 +67,36 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  registre-mcp:
+    # Une fois le paquet sur PyPI, on annonce le serveur au registre officiel.
+    # C'est lui qui alimente Glama, mcp.so, Smithery et PulseMCP.
+    needs: pypi
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write          # l'authentification se fait par OIDC, sans jeton
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Installer mcp-publisher
+        run: |
+          curl -sSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_amd64.tar.gz" \
+            | tar xz mcp-publisher
+      - name: Aligner la version sur le tag de la release
+        run: |
+          V="${GITHUB_REF#refs/tags/v}"
+          python3 - "$V" <<'EOF'
+          import json, sys
+          v = sys.argv[1]
+          d = json.load(open("server.json"))
+          d["version"] = v
+          d["packages"][0]["version"] = v
+          json.dump(d, open("server.json", "w"), indent=2, ensure_ascii=False)
+          EOF
+      - name: Verifier server.json
+        run: ./mcp-publisher validate
+      - name: S'authentifier aupres du registre
+        run: ./mcp-publisher login github-oidc
+      - name: Publier au registre
+        run: ./mcp-publisher publish
