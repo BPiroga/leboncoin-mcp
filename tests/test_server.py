@@ -4,8 +4,8 @@ import lbc
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from lbc_mcp import server
-from lbc_mcp.leboncoin import LeboncoinError
+from leboncoin_mcp import server
+from leboncoin_mcp.leboncoin import LeboncoinError
 
 from .conftest import make_raw_ad
 

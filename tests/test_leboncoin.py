@@ -5,7 +5,7 @@ import pytest
 from lbc.exceptions import DatadomeError, LBCError, NotFoundError, ParseError
 from lbc.utils import build_search_payload_with_args, build_search_payload_with_url
 
-from lbc_mcp.leboncoin import (
+from leboncoin_mcp.leboncoin import (
     RANGE_CEILING,
     SORTS,
     Criteria,

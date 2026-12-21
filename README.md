@@ -63,7 +63,7 @@ dans `claude_desktop_config.json` et redémarrer Claude :
   "mcpServers": {
     "leboncoin": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/BPiroga/leboncoin-mcp", "lbc-mcp"]
+      "args": ["--from", "git+https://github.com/BPiroga/leboncoin-mcp", "leboncoin-mcp"]
     }
   }
 }
@@ -76,12 +76,12 @@ Rien à adapter : ce bloc fonctionne tel quel sous Windows, macOS et Linux.
 Une seule commande :
 
 ```bash
-claude mcp add leboncoin -- uvx --from git+https://github.com/BPiroga/leboncoin-mcp lbc-mcp
+claude mcp add leboncoin -- uvx --from git+https://github.com/BPiroga/leboncoin-mcp leboncoin-mcp
 ```
 
 ### Cursor
 
-[![Ajouter à Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=leboncoin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL0JQaXJvZ2EvbGVib25jb2luLW1jcCIsImxiYy1tY3AiXX0=)
+[![Ajouter à Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=leboncoin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL0JQaXJvZ2EvbGVib25jb2luLW1jcCIsImxlYm9uY29pbi1tY3AiXX0=)
 
 ### Les autres clients
 
@@ -97,8 +97,7 @@ de configuration change. Reportez-vous à la documentation de votre client.
 ### Pour développer sur le serveur
 
 Là seulement le clonage est utile. Il faut Python 3.10 ou plus récent. Le dépôt
-s'appelle `leboncoin-mcp`, le paquet Python qu'il installe `lbc-mcp`, et le
-module `lbc_mcp`.
+s'appelle `leboncoin-mcp`, comme le paquet Python qu'il installe.
 
 ```bash
 git clone https://github.com/BPiroga/leboncoin-mcp.git
@@ -108,7 +107,7 @@ python -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-Pointez alors votre client sur `.venv/bin/python -m lbc_mcp`.
+Pointez alors votre client sur `.venv/bin/python -m leboncoin_mcp`.
 
 ## Réglages
 

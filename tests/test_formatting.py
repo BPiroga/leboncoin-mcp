@@ -3,7 +3,7 @@ import json
 
 import lbc
 
-from lbc_mcp.formatting import ad_to_dict, price_stats, seller_to_dict, write_export
+from leboncoin_mcp.formatting import ad_to_dict, price_stats, seller_to_dict, write_export
 
 from .conftest import make_raw_ad
 

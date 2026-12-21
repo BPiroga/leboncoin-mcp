@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "lbc-mcp"
+name = "leboncoin-mcp"
 version = "0.1.0"
 description = "Serveur MCP pour chercher des annonces Leboncoin depuis Claude, via la bibliotheque lbc."
 readme = "README.md"
@@ -21,14 +21,19 @@ dependencies = [
     "mcp>=2.2,<3",
 ]
 
+[project.urls]
+Homepage = "https://github.com/BPiroga/leboncoin-mcp"
+Repository = "https://github.com/BPiroga/leboncoin-mcp"
+Issues = "https://github.com/BPiroga/leboncoin-mcp/issues"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
 [project.scripts]
-lbc-mcp = "lbc_mcp.server:main"
+leboncoin-mcp = "leboncoin_mcp.server:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/lbc_mcp"]
+packages = ["src/leboncoin_mcp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

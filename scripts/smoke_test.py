@@ -33,7 +33,7 @@ async def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     # Le sous-processus ne recoit qu'un environnement minimal : lui passer nos reglages.
     settings = {k: v for k, v in os.environ.items() if k.startswith("LBC_")}
-    server = StdioServerParameters(command=sys.executable, args=["-m", "lbc_mcp"], env=settings)
+    server = StdioServerParameters(command=sys.executable, args=["-m", "leboncoin_mcp"], env=settings)
     async with Client(server) as client:
         try:
             await exercise(client)
