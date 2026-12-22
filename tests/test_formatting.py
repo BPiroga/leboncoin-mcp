@@ -74,3 +74,15 @@ def test_seller_to_dict():
     assert data["rating"] == {"score_out_of_5": 4.8, "reviews": 12}
     assert data["badges"] == ["Pièce d'identité vérifiée"]
     assert "pro" not in data
+
+
+def test_csv_export_neutralises_formulas(tmp_path, monkeypatch):
+    """Le titre vient d'un inconnu : il ne doit pas s'executer dans Excel."""
+    monkeypatch.setenv("LBC_EXPORT_DIR", str(tmp_path))
+    raw = make_raw_ad(subject='=HYPERLINK("https://exemple.test")', body="+33 rien")
+    raw["location"]["lng"] = -0.57
+    path = write_export([lbc.Ad._build(raw, client=None)], "csv", "x")
+    row = next(csv.DictReader(path.read_text(encoding="utf-8-sig").splitlines(), delimiter=";"))
+    assert row["title"].startswith("'=")
+    assert row["description"].startswith("'+")
+    assert row["longitude"] == "-0,57"  # un nombre negatif reste un nombre

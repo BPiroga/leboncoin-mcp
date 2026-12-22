@@ -5,7 +5,7 @@ stdin/stdout. Chaque outil est appele une fois contre le vrai Leboncoin, soit
 une demi-douzaine de requetes espacees : assez pour tout verifier, trop peu
 pour se faire bloquer par Datadome.
 
-    .venv\\Scripts\\python scripts\\smoke_test.py
+    .venv/bin/python scripts/smoke_test.py    (Windows : .venv\\Scripts\\python)
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ async def exercise(client: Client) -> None:
             {
                 "url": "https://www.leboncoin.fr/recherche?category=2&text=clio%204"
                 "&locations=d_33&price=3000-12000&mileage=min-150000",
-                "limit": 100,
+                "limit": 35,
                 "pages": 2,
                 "export_format": "csv",
             },

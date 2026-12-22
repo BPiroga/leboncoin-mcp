@@ -1,4 +1,6 @@
+import io
 import time
+import urllib.parse
 
 import lbc
 import pytest
@@ -12,6 +14,9 @@ from leboncoin_mcp.leboncoin import (
     Leboncoin,
     LeboncoinError,
     clean_search_url,
+    geocode_city,
+    min_interval_from_env,
+    newest_first,
     normalize_filter,
     parse_ad_id,
     parse_department,
@@ -58,7 +63,11 @@ def test_clean_search_url_drops_shippable_without_location():
 
 @pytest.mark.parametrize(
     "url",
-    ["https://example.com/recherche?text=velo", "https://www.leboncoin.fr/recherche"],
+    [
+        "https://example.com/recherche?text=velo",
+        "https://fauxleboncoin.fr/recherche?text=velo",
+        "https://www.leboncoin.fr/recherche",
+    ],
 )
 def test_clean_search_url_rejects_other_pages(url):
     with pytest.raises(LeboncoinError):
@@ -234,3 +243,49 @@ def test_client_uses_the_fingerprint_datadome_accepts(monkeypatch):
     monkeypatch.setenv("LBC_IMPERSONATE", "safari")
     Leboncoin(min_interval=0)._call(lambda client: None)
     assert created["impersonate"] == "safari"
+
+
+@pytest.mark.parametrize("text", ["C++", "50% neuf", "M&M's", "a=b", "été"])
+def test_search_url_keeps_special_characters(text):
+    """lbc decode les valeurs depuis la 1.2.0 : les lui passer deja decodees
+    transformait "C++" en "C  "."""
+    source = "https://www.leboncoin.fr/recherche?" + urllib.parse.urlencode({"text": text})
+    url, _, _ = clean_search_url(source)
+    assert build_search_payload_with_url(url)["filters"]["keywords"] == {"text": text}
+
+
+def test_search_url_keeps_a_city():
+    url, _, _ = clean_search_url(
+        "https://www.leboncoin.fr/recherche?text=velo&locations=Lyon_69003__45.76_4.85_5000_10000"
+    )
+    area = build_search_payload_with_url(url)["filters"]["location"]["locations"][0]["area"]
+    assert area == {"lat": 45.76, "lng": 4.85, "default_radius": 5000, "radius": 10000}
+
+
+def test_newest_first_overrides_the_sort_of_a_url():
+    criteria = newest_first(
+        Criteria(url="https://www.leboncoin.fr/recherche?text=C%2B%2B&sort=price&order=asc&page=4")
+    )
+    prepared = prepare_search(criteria)
+    payload = build_search_payload_with_url(prepared.kwargs["url"])
+    assert (payload["sort_by"], payload["sort_order"]) == ("time", "desc")
+    assert payload["filters"]["keywords"] == {"text": "C++"}
+    assert prepared.first_page == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("", 2), ("5", 5), ("2,5", 2.5), ("0", 0), ("abc", 2), ("-1", 2), ("nan", 2), ("inf", 2)],
+)
+def test_min_interval_never_prevents_startup(monkeypatch, raw, expected):
+    monkeypatch.setenv("LBC_MIN_INTERVAL", raw)
+    assert min_interval_from_env() == expected
+
+
+def test_geocoding_failure_is_explained(monkeypatch):
+    """Une page HTML a la place du JSON (portail wifi, panne) remontait en trace brute."""
+    monkeypatch.setattr(
+        "urllib.request.urlopen", lambda url, timeout: io.BytesIO(b"<html>erreur</html>")
+    )
+    with pytest.raises(LeboncoinError, match="Localisation"):
+        geocode_city("Ville du test illisible")

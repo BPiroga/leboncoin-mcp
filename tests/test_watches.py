@@ -79,8 +79,34 @@ def test_watch_survives_a_save_and_reload():
     assert rechargee.criteria.query == "switch oled"
     assert len(rechargee.seen) == 2
 
-    assert watches.delete("switch") is True
-    assert watches.delete("switch") is False
+
+def test_delete_returns_what_remains():
+    for name in ("velo", "switch"):
+        watches.create(name, Criteria(query=name), [])
+    assert watches.delete(" switch ") == ["velo"]
+    with pytest.raises(LeboncoinError, match="velo"):
+        watches.delete("switch")
+
+
+def test_an_existing_watch_is_never_overwritten():
+    watches.create("switch", Criteria(query="switch"), [ad(1)])
+    with pytest.raises(LeboncoinError, match="delete_watch"):
+        watches.create(" switch ", Criteria(query="autre"), [])
+    assert watches.get("switch").criteria.query == "switch"
+
+
+def test_a_watch_deleted_during_a_check_stays_deleted():
+    watch = watches.create("switch", Criteria(query="switch"), [])
+    watches.delete("switch")
+    watches.update("switch", watch)
+    assert watches.load() == {}
+
+
+@pytest.mark.parametrize("content", ["{", "[]", '{"watches": {"a": {}}}', '{"watches": {"a": 1}}'])
+def test_corrupted_state_file_is_explained(tmp_path, content):
+    (tmp_path / "watches.json").write_text(content, encoding="utf-8")
+    with pytest.raises(LeboncoinError, match="illisible"):
+        watches.load()
 
 
 def test_unknown_watch_names_the_existing_ones():

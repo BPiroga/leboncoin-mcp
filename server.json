@@ -1,20 +1,39 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.bpiroga/leboncoin-mcp",
-  "description": "Recherche d'annonces Leboncoin depuis Claude : criteres, pagination, prix median, export CSV.",
+  "name": "io.github.BPiroga/leboncoin-mcp",
+  "title": "Leboncoin",
+  "description": "Recherche d'annonces Leboncoin depuis Claude : critères, prix médian, export CSV, suivi d'annonces.",
   "repository": {
     "url": "https://github.com/BPiroga/leboncoin-mcp",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "leboncoin-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
-      }
+      },
+      "environmentVariables": [
+        {
+          "name": "LBC_MIN_INTERVAL",
+          "description": "Secondes minimales entre deux requêtes à Leboncoin.",
+          "default": "2",
+          "format": "number"
+        },
+        {
+          "name": "LBC_EXPORT_DIR",
+          "description": "Dossier des exports CSV/JSON.",
+          "format": "filepath"
+        },
+        {
+          "name": "LBC_STATE_DIR",
+          "description": "Dossier des recherches suivies.",
+          "format": "filepath"
+        }
+      ]
     }
   ]
 }

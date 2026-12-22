@@ -246,13 +246,27 @@ def _french_number(value: float | None) -> str:
     return str(value).replace(".", ",")
 
 
+def _spreadsheet_text(value: Any) -> Any:
+    """Neutralise un texte qu'un tableur prendrait pour une formule.
+
+    Titres et descriptions sont ecrits par des inconnus : "=HYPERLINK(...)"
+    s'executerait a l'ouverture du CSV. L'apostrophe force Excel a le lire
+    comme du texte.
+    """
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 def _export_row(ad: lbc.Ad) -> dict[str, Any]:
     data = ad_to_dict(ad, full=True)
     data["attributes"] = " | ".join(f"{k}: {v}" for k, v in ad_attributes(ad).items())
     data["image"] = ad.images[0] if ad.images else ""
+    row = {column: _spreadsheet_text(data.get(column)) for column in EXPORT_COLUMNS}
+    # Apres coup : une longitude negative est un nombre, pas une formule.
     for column in ("price", "latitude", "longitude"):
-        data[column] = _french_number(data[column])
-    return {column: data.get(column) for column in EXPORT_COLUMNS}
+        row[column] = _french_number(data[column])
+    return row
 
 
 def write_export(ads: list[lbc.Ad], fmt: str, label: str) -> Path:

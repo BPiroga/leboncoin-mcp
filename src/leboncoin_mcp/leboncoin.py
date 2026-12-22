@@ -18,13 +18,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import threading
 import time
 import unicodedata
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Any, TypeVar
 
@@ -58,12 +59,12 @@ RANGE_FLOOR = 0
 RANGE_CEILING = 999_999_999
 
 DEFAULT_IMPERSONATE = "chrome_android"
+DEFAULT_MIN_INTERVAL = 2.0
 
 BLOCKED_MESSAGE = (
-    "Leboncoin (Datadome) a refuse la requete. Attendre quelques minutes avant de "
-    "relancer, espacer davantage les requetes (variable LBC_MIN_INTERVAL), essayer "
-    "une autre empreinte de navigateur (variable LBC_IMPERSONATE) ou passer par un "
-    "proxy residentiel francais (variable LBC_PROXY)."
+    "Leboncoin (Datadome) a refuse la requete. Ne pas relancer tout de suite : attendre "
+    "quelques minutes, puis espacer davantage les requetes (variable LBC_MIN_INTERVAL). "
+    "En attendant, la recherche reste possible directement sur leboncoin.fr."
 )
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
@@ -203,13 +204,14 @@ _URL_IGNORED_KEYS = {"page", "kst", "from"}
 def clean_search_url(url: str) -> tuple[str, int, list[str]]:
     """Rend une URL de recherche Leboncoin digeste pour lbc.
 
-    lbc ne decode pas les valeurs (text=clio%204 part tel quel), traite
-    `page` comme un filtre et plante sur certains ordres de parametres. On
-    reconstruit donc l'URL avec des valeurs decodees, dans un ordre sur, et on
-    rend la page demandee a part.
+    lbc traite `page` comme un filtre et plante sur certains ordres de
+    parametres. On reconstruit donc l'URL dans un ordre sur, et on rend la page
+    demandee a part. Les valeurs restent encodees : lbc les decode depuis la
+    1.2.0 (un "+" laisse en clair, comme dans "C++", deviendrait une espace).
     """
     parts = urllib.parse.urlsplit(url.strip())
-    if not parts.netloc.endswith("leboncoin.fr") or not parts.query:
+    host = (parts.hostname or "").lower()
+    if not (host == "leboncoin.fr" or host.endswith(".leboncoin.fr")) or not parts.query:
         raise LeboncoinError(
             "URL attendue : une page de recherche leboncoin.fr avec ses filtres, "
             "par exemple https://www.leboncoin.fr/recherche?category=2&text=clio"
@@ -221,8 +223,7 @@ def clean_search_url(url: str) -> tuple[str, int, list[str]]:
         if key == "page":
             page = int(value) if value.isdigit() and int(value) > 0 else 1
         elif key not in _URL_IGNORED_KEYS:
-            # lbc decoupe la requete sur & et = : ils ne doivent pas survivre au decodage.
-            kept[key] = value.replace("&", " ").replace("=", " ")
+            kept[key] = value
 
     notes: list[str] = []
     if "search_in" in kept and "text" not in kept:
@@ -237,8 +238,24 @@ def clean_search_url(url: str) -> tuple[str, int, list[str]]:
         raise LeboncoinError("Cette URL ne contient aucun filtre de recherche.")
 
     ordered = sorted(kept, key=lambda k: _URL_KEY_ORDER.get(k, len(_URL_KEY_ORDER)))
-    query = "&".join(f"{k}={kept[k]}" for k in ordered)
+    query = urllib.parse.urlencode([(k, kept[k]) for k in ordered])
     return f"https://www.leboncoin.fr/recherche?{query}", page, notes
+
+
+def newest_first(criteria: Criteria) -> Criteria:
+    """Les memes criteres, tries de la plus recente a la plus ancienne annonce.
+
+    Une veille ne lit que les premieres pages : sans ce tri, les nouveautes
+    d'une recherche triee par prix, par exemple, lui echapperaient.
+    """
+    if not criteria.url:
+        return replace(criteria, sort="newest")
+    parts = urllib.parse.urlsplit(criteria.url.strip())
+    params = [
+        (k, v) for k, v in urllib.parse.parse_qsl(parts.query) if k not in ("sort", "order", "page")
+    ]
+    query = urllib.parse.urlencode([*params, ("sort", "time"), ("order", "desc")])
+    return replace(criteria, url=urllib.parse.urlunsplit(parts._replace(query=query)))
 
 
 # --- Localisation ----------------------------------------------------------
@@ -303,7 +320,7 @@ def geocode_city(query: str) -> tuple[str, str, float, float]:
     try:
         with urllib.request.urlopen(url, timeout=10) as response:
             communes = json.load(response)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:  # injoignable, ou reponse qui n'est pas du JSON
         raise LeboncoinError(f"Localisation de {query!r} impossible : {exc}.") from None
 
     if not communes or not communes[0].get("centre"):
@@ -351,12 +368,32 @@ def proxy_from_env() -> lbc.Proxy | None:
     )
 
 
+def min_interval_from_env() -> float:
+    """Lit LBC_MIN_INTERVAL. Une valeur vide ou invalide ne doit pas empecher
+    le serveur de demarrer : on garde alors la valeur par defaut."""
+    raw = os.environ.get("LBC_MIN_INTERVAL", "").strip()
+    if not raw:
+        return DEFAULT_MIN_INTERVAL
+    try:
+        value = float(raw.replace(",", "."))
+        if 0 <= value < float("inf"):
+            return value
+    except ValueError:
+        pass
+    # stdout est reserve au protocole MCP : tout message passe par stderr.
+    print(
+        f"LBC_MIN_INTERVAL invalide ({raw!r}) : {DEFAULT_MIN_INTERVAL:g} s utilisees.",
+        file=sys.stderr,
+    )
+    return DEFAULT_MIN_INTERVAL
+
+
 class Leboncoin:
     """Client lbc partage, dont les requetes sont espacees et serialisees."""
 
     def __init__(self, min_interval: float | None = None):
         if min_interval is None:
-            min_interval = float(os.environ.get("LBC_MIN_INTERVAL", "2"))
+            min_interval = min_interval_from_env()
         self.min_interval = min_interval
         self._client: lbc.Client | None = None
         self._lock = threading.Lock()

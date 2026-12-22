@@ -86,18 +86,21 @@ def load() -> dict[str, Watch]:
         return {}
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise LeboncoinError(f"Fichier de suivi illisible ({path}) : {exc}") from None
-    return {
-        name: Watch(
-            criteria=_criteria_from_dict(item["criteria"]),
-            created=item.get("created", ""),
-            last_check=item.get("last_check"),
-            newest=item.get("newest", ""),
-            seen=item.get("seen", {}),
-        )
-        for name, item in raw.get("watches", {}).items()
-    }
+        return {
+            name: Watch(
+                criteria=_criteria_from_dict(item["criteria"]),
+                created=item.get("created", ""),
+                last_check=item.get("last_check"),
+                newest=item.get("newest", ""),
+                seen=item.get("seen", {}),
+            )
+            for name, item in raw.get("watches", {}).items()
+        }
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise LeboncoinError(
+            f"Fichier de suivi illisible ({path}) : {type(exc).__name__} {exc}. "
+            "Le corriger, ou le supprimer pour repartir de zero."
+        ) from None
 
 
 def save(watches: dict[str, Watch]) -> None:
@@ -113,13 +116,29 @@ def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def create(name: str, criteria: Criteria, ads: list[lbc.Ad]) -> Watch:
-    """Enregistre (ou remplace) une recherche suivie ; ses annonces sont deja vues."""
+def _check_available(name: str, watches: dict[str, Watch]) -> str:
     name = name.strip()
     if not name:
         raise LeboncoinError("Nom de suivi vide.")
+    if name in watches:
+        raise LeboncoinError(
+            f"Un suivi {name!r} existe deja. Choisir un autre nom, ou le supprimer "
+            "d'abord avec delete_watch."
+        )
+    return name
+
+
+def check_available(name: str) -> str:
+    """Rend le nom nettoye s'il est libre. A verifier avant de lancer la
+    recherche, pour ne pas depenser de requetes en vain."""
+    return _check_available(name, load())
+
+
+def create(name: str, criteria: Criteria, ads: list[lbc.Ad]) -> Watch:
+    """Enregistre une recherche suivie ; ses annonces sont deja vues."""
     with _lock:
         watches = load()
+        name = _check_available(name, watches)
         watch = Watch(criteria=criteria, created=now())
         watch.remember(ads)
         watches[name] = watch
@@ -127,25 +146,36 @@ def create(name: str, criteria: Criteria, ads: list[lbc.Ad]) -> Watch:
     return watch
 
 
+def _unknown(name: str, watches: dict[str, Watch]) -> LeboncoinError:
+    known = ", ".join(sorted(watches)) or "aucun"
+    return LeboncoinError(f"Suivi inconnu : {name!r}. Suivis existants : {known}.")
+
+
 def get(name: str) -> Watch:
+    name = name.strip()
     watches = load()
     if name not in watches:
-        known = ", ".join(sorted(watches)) or "aucun"
-        raise LeboncoinError(f"Suivi inconnu : {name!r}. Suivis existants : {known}.")
+        raise _unknown(name, watches)
     return watches[name]
 
 
 def update(name: str, watch: Watch) -> None:
+    name = name.strip()
     with _lock:
         watches = load()
+        if name not in watches:
+            return  # supprime pendant la verification : ne pas le ressusciter
         watches[name] = watch
         save(watches)
 
 
-def delete(name: str) -> bool:
+def delete(name: str) -> list[str]:
+    """Supprime un suivi et rend les noms de ceux qui restent."""
+    name = name.strip()
     with _lock:
         watches = load()
-        if watches.pop(name, None) is None:
-            return False
+        if name not in watches:
+            raise _unknown(name, watches)
+        del watches[name]
         save(watches)
-    return True
+    return sorted(watches)
